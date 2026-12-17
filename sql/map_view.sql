@@ -1,7 +1,6 @@
 -- Слой для карты курсового проекта.
 -- Представление соединяет участок с фактом наличия прав и сохраняет
 -- геометрию в EPSG:4326. Используется в QGIS-проекте map.qgs.
---
 -- Запуск: psql -d geo_lab -f sql/map_view.sql
 
 CREATE OR REPLACE VIEW project.parcel_map AS

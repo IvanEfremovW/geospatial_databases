@@ -2,10 +2,6 @@
 set -euo pipefail
 
 # Загрузка учебного кадастра в PostgreSQL/PostGIS.
-# Источник: учебный синтетический набор курса, Chapter 04
-#   (cadastral_parcels.geojson, cadastral_rights.csv).
-# Данные не являются реальным кадастром; используются в учебных целях.
-# Источник и условия использования описаны в README.md.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -16,6 +12,7 @@ PSQL="${PSQL:-psql}"
 OGR2OGR="${OGR2OGR:-ogr2ogr}"
 PG_USER="${PGUSER:-$(id -un)}"
 
+# Проверки
 for file in cadastral_parcels.geojson cadastral_rights.csv; do
     if [[ ! -f "$DATA_DIR/$file" ]]; then
         echo "Не найден файл: $DATA_DIR/$file" >&2
@@ -50,15 +47,18 @@ else
     fi
 fi
 
+# Создаём промежуточную схему
 "$PSQL" -d "$DB" -v ON_ERROR_STOP=1 <<'SQL'
 DROP SCHEMA IF EXISTS staging CASCADE;
 CREATE SCHEMA staging;
 SQL
 
+# GeoJSON в PostGIS
 "$OGR2OGR" -f PostgreSQL "PG:dbname=$DB user=$PG_USER" \
     "$DATA_DIR/cadastral_parcels.geojson" \
     -nln staging.parcel -nlt POLYGON -lco GEOMETRY_NAME=geom
 
+# CSV без геометрии
 "$PSQL" -d "$DB" -v ON_ERROR_STOP=1 <<SQL
 CREATE TABLE staging.right_record (
     parcel_id integer,
@@ -69,6 +69,7 @@ CREATE TABLE staging.right_record (
 \copy staging.right_record FROM '$DATA_DIR/cadastral_rights.csv' CSV HEADER
 SQL
 
+# Перемещаем всё одной транзакцией
 "$PSQL" -d "$DB" -v ON_ERROR_STOP=1 <<'SQL'
 BEGIN;
 
@@ -87,7 +88,9 @@ FROM staging.right_record;
 COMMIT;
 SQL
 
+# Удаляем промежуточную схему
 "$PSQL" -d "$DB" -v ON_ERROR_STOP=1 -c \
     "DROP SCHEMA staging CASCADE; ANALYZE project.parcel; ANALYZE project.right_record;"
 
+# Вызываем проверки
 "$PSQL" -d "$DB" -v ON_ERROR_STOP=1 -f "$ROOT_DIR/sql/checks.sql"
