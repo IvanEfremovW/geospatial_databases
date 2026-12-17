@@ -1,0 +1,8 @@
+# Учебные материалы курса, не входящие в поставку проекта
+data/Chapter 03/
+data/Chapter 04/
+data/Chapter 05/
+data/geospatial_databases_site/
+
+# Временные файлы
+*.qgs~
